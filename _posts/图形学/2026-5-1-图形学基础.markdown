@@ -1,13 +1,112 @@
 ---
 layout: post
 title:  "图形学基础"
-date:   2026-03-18 22:51:27 +0800
+date:   2026-12-02 22:51:27 +0800
 categories: graphics
 # permalink是一个永久性的链接
 # permalink: "/unity-dev/ScriptableObject"
 permalink: /:categories/:title
 ---
 
-## 1.渲染管线
-- ### 普通创建
-- ### 用代码去创建SO
+## 1.数学基础
+# 图形学基础笔记：从物理点乘到 Shader 光照
+
+## 1. 回忆高中物理中的点乘
+
+物理力学中有一个做功公式：
+
+\[
+W = \vec{F} \cdot \vec{s} = |\vec{F}||\vec{s}|\cos\theta
+\]
+
+- \(\vec{F}\)：作用力向量
+- \(\vec{s}\)：在力作用下产生的位移向量
+- \(\theta\)：两个向量的夹角
+- \(W\)：点乘结果，表示力做了多少功
+
+当 \(\vec{F}\) 和 \(\vec{s}\) 都是**单位向量**时，模长都为 1，公式简化为：
+
+\[
+W = \cos\theta
+\]
+
+此时剥离了大小，只剩**方向对齐比例**：
+
+- 同向：\(\cos\theta = 1\)，最有效
+- 垂直：\(\cos\theta = 0\)，无有效分量
+- 反向：\(\cos\theta = -1\)，负功/阻力
+
+---
+
+## 2. 回到 Shader 光照中的 `N · L`
+
+Shader 中常见的受光计算：
+
+\[
+\text{NdotL} = \vec{N} \cdot \vec{L}
+\]
+
+- \(\vec{N}\)：表面法线，从物体表面垂直向外
+- \(\vec{L}\)：光照方向，通常取**从表面指向光源**
+- 如果已知的是光的传播方向 \(\vec{D}\)（光源指向表面），则 \(\vec{L} = -\vec{D}\)
+
+统一起点并归一化后：
+
+\[
+\vec{N} \cdot \vec{L} = |\vec{N}||\vec{L}|\cos\theta = \cos\theta
+\]
+
+结果含义：
+
+- 越接近 `1`：表面越正对光源，受光越强
+- 接近 `0`：光擦着表面，明暗交界
+- 小于 `0`：背光
+
+实际光照中通常做截断：
+
+```hlsl
+float NdotL = saturate(dot(N, L)); // 限制到 0~1
+```
+
+或者使用半兰伯特映射到 `0~1`：
+
+```hlsl
+float halfLambert = NdotL * 0.5 + 0.5;
+```
+
+---
+
+## 3. 延伸到卡通渲染：切色阶
+
+卡通渲染的核心，是把连续的 `NdotL` 按阈值切分成若干档，而不是保持平滑渐变。
+
+例如两阶硬切：
+
+```hlsl
+float s = step(_Threshold, NdotL);
+float3 color = lerp(shadowColor, litColor, s);
+```
+
+更柔和的过渡：
+
+```hlsl
+float s = smoothstep(_Threshold - 0.02, _Threshold + 0.02, NdotL);
+```
+
+多档色阶可以用多个 `smoothstep` 叠加，或使用 Ramp 贴图：
+
+```hlsl
+float halfLambert = NdotL * 0.5 + 0.5;
+float3 celColor = tex2D(_RampTex, float2(halfLambert, 0.5)).rgb;
+```
+
+> 注意：阈值不是固定 0.6，而是根据风格、光照、材质暴露成参数或画在 Ramp 贴图里。
+
+---
+
+## 4. 一句话总结
+
+- 点乘 = 方向对齐程度检测
+- 物理：`W = F · s`
+- Shader：`N · L = cosθ`
+- 卡通渲染：把 `NdotL` 按阈值量化切档
