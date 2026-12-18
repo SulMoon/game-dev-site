@@ -1,0 +1,14 @@
+---
+layout: post
+title:  "图形学基础"
+date:   2026-12-02 22:51:27 +0800
+categories: graphics
+# permalink是一个永久性的链接
+# permalink: "/unity-dev/ScriptableObject"
+permalink: /:categories/:title
+---
+
+## 1.向量的点乘
+在了解点乘是什么之前，回忆下学过的物理知识
+
+{{ '/assets/imgs/wfs.webp' | relative_url }}
